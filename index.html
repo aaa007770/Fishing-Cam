@@ -8,8 +8,7 @@
   <title>Fishing HindSight Pro</title>
   <style>
     :root {
-      --bg-glass: rgba(15, 18, 25, 0.68);
-      --bg-glass-strong: rgba(15, 18, 25, 0.85);
+      --bg-glass: rgba(15, 18, 25, 0.72);
       --border-glass: rgba(255, 255, 255, 0.16);
       --accent-amber: #f59e0b;
       --accent-red: #ef4444;
@@ -37,9 +36,16 @@
       overflow: hidden;
     }
 
-    #video { display: none; }
+    /* 保持在 DOM 內運作但不佔版面（避免部分手機瀏覽器因 display:none 凍結畫面） */
+    #video {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0.01;
+      pointer-events: none;
+      z-index: 0;
+    }
 
-    /* 畫布完整呈現直式或橫式取景框 */
     #canvas {
       position: absolute;
       inset: 0;
@@ -50,7 +56,6 @@
       z-index: 1;
     }
 
-    /* 四角微弱取景輔助線 (純 UI，不錄進影片) */
     .viewfinder-frame {
       position: absolute;
       inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
@@ -60,7 +65,7 @@
       border-radius: 16px;
     }
 
-    /* 頂部 / 左上 HUD 狀態與快捷工具區 */
+    /* 頂部 HUD */
     .hud-top {
       position: absolute;
       top: max(14px, env(safe-area-inset-top));
@@ -93,13 +98,12 @@
       border-radius: 999px;
       font-size: 13px;
       font-weight: 600;
-      letter-spacing: 0.3px;
       border: 1px solid var(--border-glass);
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
     }
 
     .orientation-badge {
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.14);
       color: #cbd5e1;
       font-size: 11px;
       padding: 2px 7px;
@@ -135,22 +139,38 @@
       color: var(--text-main);
       border: 1px solid var(--border-glass);
       border-radius: 10px;
-      padding: 7px 12px;
+      padding: 7px 11px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      transition: all 0.15s ease;
+      gap: 4px;
+      transition: transform 0.12s ease;
     }
     .pill-btn:active { transform: scale(0.95); }
     .pill-btn.active { background: rgba(14, 165, 233, 0.35); border-color: var(--accent-cyan); color: #e0f2fe; }
-    .pill-btn.voice-on { background: rgba(16, 185, 129, 0.35); border-color: var(--accent-green); color: #d1fae5; }
+    .pill-btn.voice-on { background: rgba(16, 185, 129, 0.38); border-color: var(--accent-green); color: #d1fae5; }
     .pill-btn.danger { background: rgba(239, 68, 68, 0.25); border-color: var(--accent-red); color: #fecaca; }
     .pill-btn.success { background: var(--accent-green); border-color: #34d399; color: #fff; font-size: 14px; padding: 10px 14px; }
 
-    /* 控制面板（預設直向：位於底部） */
+    /* 語音即時辨識字幕浮標 */
+    .voice-toast {
+      display: none;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      width: fit-content;
+      max-width: 90%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 控制面板 */
     .hud-controls {
       position: absolute;
       bottom: max(14px, env(safe-area-inset-bottom));
@@ -206,7 +226,6 @@
       font-weight: 600;
       white-space: nowrap;
       cursor: pointer;
-      transition: all 0.15s ease;
     }
     .chip.selected {
       background: var(--accent-amber);
@@ -236,7 +255,6 @@
       justify-content: center;
       cursor: pointer;
       box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
-      transition: transform 0.15s ease;
     }
     .record-btn:active { transform: scale(0.93); }
     .record-inner {
@@ -245,11 +263,9 @@
       border-radius: 50%;
       background: var(--accent-red);
       box-shadow: 0 0 14px rgba(239, 68, 68, 0.6);
-      transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: all 0.2s ease;
     }
-    .record-btn.recording {
-      border-color: var(--accent-red);
-    }
+    .record-btn.recording { border-color: var(--accent-red); }
     .record-btn.recording .record-inner {
       width: 28px;
       height: 28px;
@@ -269,9 +285,7 @@
       align-items: center;
       justify-content: center;
       position: relative;
-      transition: transform 0.15s ease;
     }
-    .circle-btn:active { transform: scale(0.92); }
     .badge {
       position: absolute;
       top: 0;
@@ -284,14 +298,9 @@
       display: none;
     }
 
-    /* ==========================================================
-       橫向模式 (Landscape) 自動適應佈局：右手操作欄 + 最大化中央視野
-       ========================================================== */
+    /* 橫向模式自動適應 */
     @media (orientation: landscape) {
-      .hud-top {
-        right: 230px; /* 避開右側操作面板 */
-        gap: 6px;
-      }
+      .hud-top { right: 230px; gap: 6px; }
       .hud-controls {
         top: max(14px, env(safe-area-inset-top));
         bottom: max(14px, env(safe-area-inset-bottom));
@@ -302,33 +311,12 @@
         justify-content: space-between;
         padding: 12px 10px;
       }
-      .chips-scroll {
-        justify-content: flex-start;
-        flex-wrap: wrap;
-        gap: 4px;
-      }
-      .chip {
-        padding: 4px 8px;
-        font-size: 11px;
-      }
-      .shutter-row {
-        flex-wrap: wrap;
-        gap: 8px;
-        justify-content: center;
-      }
-      .record-btn {
-        width: 64px;
-        height: 64px;
-      }
-      .record-inner {
-        width: 48px;
-        height: 48px;
-      }
-      .circle-btn {
-        width: 40px;
-        height: 40px;
-        font-size: 16px;
-      }
+      .chips-scroll { justify-content: flex-start; flex-wrap: wrap; gap: 4px; }
+      .chip { padding: 4px 8px; font-size: 11px; }
+      .shutter-row { flex-wrap: wrap; gap: 8px; justify-content: center; }
+      .record-btn { width: 64px; height: 64px; }
+      .record-inner { width: 48px; height: 48px; }
+      .circle-btn { width: 40px; height: 40px; font-size: 16px; }
     }
 
     /* 省電黑屏覆蓋層 */
@@ -390,7 +378,6 @@
       font-size: 14px;
       outline: none;
     }
-    .field input:focus { border-color: var(--accent-cyan); }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
     #preview-player {
@@ -421,7 +408,7 @@
 </head>
 <body>
 <div id="app">
-  <video id="video" playsinline muted autoplay></video>
+  <video id="video" playsinline webkit-playsinline muted autoplay></video>
   <canvas id="canvas"></canvas>
   <div class="viewfinder-frame"></div>
 
@@ -439,10 +426,14 @@
       <button class="pill-btn active" id="toggle-wm-btn">🏷️ 浮水印：開</button>
       <button class="pill-btn" id="edit-gear-btn">✏️ 編輯釣具</button>
       <button class="pill-btn" id="voice-btn">🎙️ 聲控：關</button>
+      <button class="pill-btn" id="voice-help-btn">💬 語音指令</button>
+      <button class="pill-btn" id="reinit-cam-btn">📷 重啟鏡頭</button>
     </div>
+
+    <div class="voice-toast" id="voice-toast">🎙️ 聆聽中...</div>
   </div>
 
-  <!-- 底部 / 右側控制面板（隨直橫向自動切換位置） -->
+  <!-- 底部 / 右側控制面板 -->
   <div class="hud-controls">
     <div class="settings-group" id="settings-group">
       <div class="chips-scroll" id="prerecord-row">
@@ -484,25 +475,43 @@
   <div style="font-size:12px;">連續點擊螢幕兩下喚醒</div>
 </div>
 
+<!-- 語音指令一覽表彈窗 -->
+<div class="modal-backdrop" id="voice-help-modal">
+  <div class="modal-card">
+    <h3>🎙️ 語音聲控指令詞庫</h3>
+    <div class="preview-hint">
+      <b>🟢 觸發「開始錄影」（含前 N 秒預錄）：</b><br>
+      • 「開始錄像」 / 「開始錄影」 / 「開始」<br>
+      • 「錄影」 / 「錄像」 / 「快錄」 / 「拍下來」<br>
+      • 「中魚」 / 「中魚了」 / 「咬了」 / 「拉竿」 / 「起魚」<br><br>
+      <b>🔴 觸發「停止錄影」（跳出預覽存相簿）：</b><br>
+      • 「停止錄影」 / 「停止錄像」 / 「停止」<br>
+      • 「結束錄影」 / 「結束錄像」 / 「結束」<br>
+      • 「存檔」 / 「完成」 / 「收竿」 / 「好了」
+    </div>
+    <button class="pill-btn active" id="close-voice-help-btn" style="width:100%; justify-content:center;">我知道了</button>
+  </div>
+</div>
+
 <!-- 編輯釣具浮水印視窗 -->
 <div class="modal-backdrop" id="gear-modal">
   <div class="modal-card">
     <h3>🎣 設定釣魚裝備浮水印</h3>
     <div class="field">
       <label>釣竿 (Rod)</label>
-      <input type="text" id="input-rod" placeholder="例如：Shimano Expride 168MH" />
+      <input type="text" id="input-rod" />
     </div>
     <div class="field">
       <label>捲線器 (Reel)</label>
-      <input type="text" id="input-reel" placeholder="例如：Shimano Metanium DC" />
+      <input type="text" id="input-reel" />
     </div>
     <div class="field">
       <label>釣線 / 前導 (Line)</label>
-      <input type="text" id="input-line" placeholder="例如：PE 1.5號 / 前導 16lb" />
+      <input type="text" id="input-line" />
     </div>
     <div class="field">
       <label>釣餌 / 擬餌 (Lure)</label>
-      <input type="text" id="input-lure" placeholder="例如：亮片 14g / 軟蟲" />
+      <input type="text" id="input-lure" />
     </div>
     <div class="modal-actions">
       <button class="pill-btn" id="cancel-gear-btn">取消</button>
@@ -536,7 +545,7 @@
 <script>
   const video = document.getElementById('video');
   const canvas = document.getElementById('canvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
 
   const statusDot = document.getElementById('status-dot');
   const statusText = document.getElementById('status-text');
@@ -546,6 +555,7 @@
   const toggleWmBtn = document.getElementById('toggle-wm-btn');
   const editGearBtn = document.getElementById('edit-gear-btn');
   const voiceBtn = document.getElementById('voice-btn');
+  const voiceToast = document.getElementById('voice-toast');
   const switchCamBtn = document.getElementById('switch-cam-btn');
   const blackoutBtn = document.getElementById('blackout-btn');
   const blackoutOverlay = document.getElementById('blackout-overlay');
@@ -567,6 +577,7 @@
     facingMode: 'environment',
     isPortrait: window.innerHeight >= window.innerWidth,
     stream: null,
+    cameraReady: false,
     mediaRecorder: null,
     mimeType: '',
     fileExt: 'mp4',
@@ -578,6 +589,7 @@
     isRecording: false,
     recStartTime: 0,
     bufferStartTime: 0,
+    lastChunkTime: 0,
     watermarkEnabled: true,
     gear: JSON.parse(localStorage.getItem('fishing_gear_v1') || 'null') || {
       rod: 'Shimano Expride 168MH',
@@ -587,8 +599,20 @@
     },
     voiceEnabled: false,
     recognition: null,
+    voiceRunning: false,
     latestClip: null
   };
+
+  // 擴充語音指令清單
+  const START_COMMANDS = [
+    '開始錄像', '開始錄影', '開始', '錄影', '錄像',
+    '中魚', '中魚了', '咬了', '拉竿', '起魚',
+    '快錄', '拍下來', '記錄'
+  ];
+  const STOP_COMMANDS = [
+    '停止錄影', '停止錄像', '結束錄影', '結束錄像',
+    '停止', '結束', '存檔', '完成', '收竿', '好了'
+  ];
 
   function formatDurationLabel(sec) {
     if (sec < 60) return `${sec}s`;
@@ -597,24 +621,15 @@
     return s === 0 ? `${m}分` : `${m}分${String(s).padStart(2, '0')}秒`;
   }
 
-  // 偵測直橫向變化並自動切換相機解析度與畫布比例
-  function checkOrientation(forceReinit = false) {
+  // 直橫向切換（僅調整畫布排版比例，不中斷硬體相機串流避免黑屏）
+  function checkOrientation() {
     const nowPortrait = window.innerHeight >= window.innerWidth;
+    state.isPortrait = nowPortrait;
     orientBadge.textContent = nowPortrait ? '直式 9:16' : '橫式 16:9';
-
-    if (nowPortrait !== state.isPortrait || forceReinit) {
-      state.isPortrait = nowPortrait;
-      // 錄影中不中斷串流，待錄影結束或待機時自動套用新方向解析度
-      if (!state.isRecording && state.stream) {
-        initCamera();
-      }
-    }
   }
 
-  window.addEventListener('resize', () => checkOrientation(false));
-  window.addEventListener('orientationchange', () => {
-    setTimeout(() => checkOrientation(false), 200);
-  });
+  window.addEventListener('resize', checkOrientation);
+  window.addEventListener('orientationchange', () => setTimeout(checkOrientation, 150));
 
   // 螢幕防休眠
   async function requestWakeLock() {
@@ -625,7 +640,12 @@
     } catch (e) {}
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') requestWakeLock();
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+      if (state.stream && video.paused) {
+        video.play().catch(() => {});
+      }
+    }
   });
 
   // 合成「登」一聲提示音
@@ -682,53 +702,89 @@
     }
   }
 
-  // 依據目前直式/橫式請求對應的 720x1280 或 1280x720 相機解析度
+  // 安全開啟相機（使用寬鬆標準約束並等待 loadedmetadata 確保有畫面）
   async function initCamera() {
+    state.cameraReady = false;
+    statusText.textContent = '啟動相機中...';
+
     if (state.stream) {
       state.stream.getTracks().forEach(t => t.stop());
+      state.stream = null;
     }
-    const idealW = state.isPortrait ? 720 : 1280;
-    const idealH = state.isPortrait ? 1280 : 720;
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: state.facingMode,
-          width: { ideal: idealW },
-          height: { ideal: idealH }
-        },
-        audio: true
-      });
+      // 第一段：請求標準 720p 與音訊（最穩定，不會因直向反轉參數被手機拒絕）
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: state.facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: true
+        });
+      } catch (firstErr) {
+        // 降級重試：僅要求基本視訊與音訊，確保任何機型都能出畫面
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: state.facingMode },
+          audio: true
+        });
+      }
+
       state.stream = stream;
       video.srcObject = stream;
+      video.muted = true;
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
+
+      // 等待相機實際畫面幀就緒
+      await new Promise((resolve) => {
+        if (video.readyState >= 2 && video.videoWidth > 0) {
+          resolve();
+        } else {
+          video.onloadedmetadata = () => resolve();
+          setTimeout(resolve, 1500);
+        }
+      });
+
       await video.play();
+      state.cameraReady = true;
       requestWakeLock();
       startMediaRecorder();
     } catch (err) {
-      statusText.textContent = '無法開啟相機，請允許權限';
+      statusText.textContent = '相機啟動失敗，請點「重啟鏡頭」';
+      console.error('Camera init error:', err);
     }
   }
 
   function startMediaRecorder() {
-    if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
-      state.mediaRecorder.stop();
-    }
+    try {
+      if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+        state.mediaRecorder.ondataavailable = null;
+        state.mediaRecorder.stop();
+      }
+    } catch (e) {}
+
     state.initSegment = null;
     state.preChunks = [];
     state.bufferStartTime = Date.now();
+    state.lastChunkTime = Date.now();
 
-    const canvasStream = canvas.captureStream(30);
+    const canvasStream = canvas.captureStream(24); // 24fps 流暢且大幅降低長預錄記憶體與 CPU 負擔
     const audioTracks = state.stream ? state.stream.getAudioTracks() : [];
     if (audioTracks.length > 0) {
       canvasStream.addTrack(audioTracks[0]);
     }
 
-    const options = state.mimeType ? { mimeType: state.mimeType, videoBitsPerSecond: 4500000 } : {};
+    // 2.8 Mbps 兼顧 720p 清晰度，且 3 分鐘預錄僅佔約 60MB RAM，避免手機記憶體溢位當機
+    const options = state.mimeType ? { mimeType: state.mimeType, videoBitsPerSecond: 2800000 } : {};
     const recorder = new MediaRecorder(canvasStream, options);
 
     recorder.ondataavailable = (e) => {
       if (!e.data || e.data.size === 0) return;
       const now = Date.now();
+      state.lastChunkTime = now;
 
       if (!state.initSegment) {
         state.initSegment = e.data;
@@ -744,15 +800,39 @@
       } else {
         state.preChunks.push({ blob: e.data, ts: now });
         const cutoff = now - state.preRecordSec * 1000;
-        while (state.preChunks.length > 0 && state.preChunks[0].ts < cutoff) {
+        // 嚴格清理過期緩衝並限制最大陣列上限，防止記憶體洩漏當掉
+        while (state.preChunks.length > 0 && (state.preChunks[0].ts < cutoff || state.preChunks.length > 200)) {
           state.preChunks.shift();
         }
       }
     };
 
-    recorder.start(500);
+    recorder.onerror = () => {
+      if (!state.isRecording) {
+        setTimeout(() => startMediaRecorder(), 500);
+      }
+    };
+
+    // 每 1000ms (1秒) 切分一塊，減輕手機 GC 與主執行緒壓力
+    recorder.start(1000);
     state.mediaRecorder = recorder;
   }
+
+  // 看門狗機制（Watchdog）：防止預錄滿了之後錄影機或語音辨識假死卡住
+  setInterval(() => {
+    const now = Date.now();
+    // 1. 檢查 MediaRecorder 是否超過 4 秒沒有吐出資料塊（代表瀏覽器編碼器卡死）
+    if (state.cameraReady && !state.isRecording && state.lastChunkTime > 0 && (now - state.lastChunkTime > 4500)) {
+      console.warn('MediaRecorder stalled, auto recovering...');
+      startMediaRecorder();
+    }
+    // 2. 檢查語音聲控是否被系統靜音斷開，若是則自動重啟聆聽
+    if (state.voiceEnabled && !state.voiceRunning && state.recognition) {
+      try {
+        state.recognition.start();
+      } catch (e) {}
+    }
+  }, 2500);
 
   function drawRoundRect(x, y, w, h, r) {
     ctx.beginPath();
@@ -764,11 +844,10 @@
     ctx.closePath();
   }
 
-  // 智慧裁切鋪滿畫布 (Object-Fit Cover)，確保直橫轉換不變形
   function drawVideoCover(vid, targetW, targetH) {
     const vw = vid.videoWidth;
     const vh = vid.videoHeight;
-    if (!vw || !vh) return;
+    if (!vw || !vh) return false;
 
     const videoRatio = vw / vh;
     const targetRatio = targetW / targetH;
@@ -782,10 +861,10 @@
       sy = (vh - sh) / 2;
     }
     ctx.drawImage(vid, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    return true;
   }
 
   function renderLoop() {
-    // 依據當前螢幕直橫向自動鎖定輸出畫布解析度（直式 720x1280 / 橫式 1280x720）
     const targetW = state.isPortrait ? 720 : 1280;
     const targetH = state.isPortrait ? 1280 : 720;
 
@@ -797,15 +876,23 @@
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    if (video.readyState >= 2) {
-      drawVideoCover(video, canvas.width, canvas.height);
+    let hasFrame = false;
+    if (video.readyState >= 2 && video.videoWidth > 0) {
+      hasFrame = drawVideoCover(video, canvas.width, canvas.height);
     }
 
-    // 依據畫布短邊計算自適應字體縮放比例（直式與橫式字體大小一致美觀）
+    if (!hasFrame && state.cameraReady) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('正在等待鏡頭畫面訊號...', canvas.width / 2, canvas.height / 2);
+      ctx.textAlign = 'left';
+    }
+
     const shortSide = Math.min(canvas.width, canvas.height);
     const scale = shortSide / 720;
 
-    // 1. 左上角：釣魚裝備浮水印（自適應直橫向位置與大小）
+    // 1. 左上角：釣魚裝備浮水印
     if (state.watermarkEnabled) {
       const lines = [
         state.gear.rod ? `🎣 釣竿: ${state.gear.rod}` : '',
@@ -824,8 +911,7 @@
         lines.forEach(l => { maxW = Math.max(maxW, ctx.measureText(l).width); });
 
         const boxX = Math.round(22 * scale);
-        // 直式畫面在下方留較多空間，橫式緊貼頂部列下方
-        const boxY = Math.round((state.isPortrait ? 135 : 105) * scale);
+        const boxY = Math.round((state.isPortrait ? 145 : 110) * scale);
         const boxW = Math.min(canvas.width - boxX * 2, maxW + pad * 2);
         const boxH = lines.length * lineHeight + pad * 1.4;
 
@@ -871,7 +957,7 @@
     if (state.isRecording) {
       const recSec = Math.floor((Date.now() - state.recStartTime) / 1000);
       statusText.textContent = `REC ${formatDurationLabel(recSec)} (含前 ${formatDurationLabel(state.preRecordSec)})`;
-    } else if (state.bufferStartTime > 0) {
+    } else if (state.cameraReady && state.bufferStartTime > 0) {
       const bufSec = Math.min(state.preRecordSec, Math.floor((Date.now() - state.bufferStartTime) / 1000));
       statusText.textContent = `預錄緩衝 ${formatDurationLabel(bufSec)} / ${formatDurationLabel(state.preRecordSec)}`;
     }
@@ -932,8 +1018,6 @@
       }
     }
 
-    // 停止錄影後若方向有變動，順便更新為最新方向解析度
-    checkOrientation(false);
     startMediaRecorder();
     if (restartImmediately) {
       setTimeout(() => startRecording(), 300);
@@ -992,13 +1076,9 @@
   });
 
   document.getElementById('share-save-btn').addEventListener('click', shareOrSaveToGallery);
-
   document.getElementById('download-clip-btn').addEventListener('click', () => {
-    if (state.latestClip) {
-      triggerDownload(state.latestClip.blob, state.latestClip.filename);
-    }
+    if (state.latestClip) triggerDownload(state.latestClip.blob, state.latestClip.filename);
   });
-
   document.getElementById('discard-clip-btn').addEventListener('click', () => {
     if (state.latestClip && state.latestClip.url) {
       URL.revokeObjectURL(state.latestClip.url);
@@ -1008,13 +1088,13 @@
     previewPlayer.removeAttribute('src');
     closePreviewModal();
   });
-
   document.getElementById('close-preview-btn').addEventListener('click', closePreviewModal);
 
+  // 強化版語音聲控引擎（防斷線自動重啟 + 多詞庫辨識）
   function toggleVoiceControl() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert('此瀏覽器不支援語音辨識功能');
+      alert('此瀏覽器不支援語音辨識功能（建議使用 Android Chrome 或 Safari）');
       return;
     }
 
@@ -1022,26 +1102,54 @@
     if (state.voiceEnabled) {
       voiceBtn.textContent = '🎙️ 聲控：開';
       voiceBtn.classList.add('voice-on');
+      voiceToast.style.display = 'block';
+      voiceToast.textContent = '🎙️ 語音聆聽中（可喊「中魚」、「開始錄像」...）';
 
       const rec = new SpeechRecognition();
       rec.lang = 'zh-TW';
       rec.continuous = true;
       rec.interimResults = true;
 
+      rec.onstart = () => {
+        state.voiceRunning = true;
+      };
+
       rec.onresult = (event) => {
         for (let i = event.resultIndex; i < event.results.length; i++) {
-          const transcript = event.results[i][0].transcript;
-          if (transcript.includes('開始錄像') || transcript.includes('開始錄影') || transcript.includes('中魚')) {
-            if (!state.isRecording) startRecording();
-          } else if (transcript.includes('停止錄影') || transcript.includes('結束錄像')) {
-            if (state.isRecording) stopRecording(false);
+          const transcript = event.results[i][0].transcript.trim();
+          if (!transcript) continue;
+          voiceToast.textContent = `🎙️ 聽到：「${transcript}」`;
+
+          const hitStart = START_COMMANDS.some(cmd => transcript.includes(cmd));
+          const hitStop = STOP_COMMANDS.some(cmd => transcript.includes(cmd));
+
+          if (hitStart && !state.isRecording) {
+            voiceToast.textContent = `✅ 執行指令：「${transcript}」➔ 開始錄影！`;
+            startRecording();
+          } else if (hitStop && state.isRecording) {
+            voiceToast.textContent = `🛑 執行指令：「${transcript}」➔ 停止錄影！`;
+            stopRecording(false);
           }
         }
       };
 
+      rec.onerror = (e) => {
+        state.voiceRunning = false;
+        if (e.error === 'not-allowed') {
+          state.voiceEnabled = false;
+          voiceBtn.textContent = '🎙️ 聲控：關';
+          voiceBtn.classList.remove('voice-on');
+          voiceToast.style.display = 'none';
+          alert('麥克風語音辨識權限被拒絕');
+        }
+      };
+
       rec.onend = () => {
+        state.voiceRunning = false;
         if (state.voiceEnabled) {
-          try { rec.start(); } catch (e) {}
+          setTimeout(() => {
+            try { rec.start(); } catch (e) {}
+          }, 300);
         }
       };
 
@@ -1050,8 +1158,10 @@
     } else {
       voiceBtn.textContent = '🎙️ 聲控：關';
       voiceBtn.classList.remove('voice-on');
+      voiceToast.style.display = 'none';
+      state.voiceRunning = false;
       if (state.recognition) {
-        state.recognition.stop();
+        try { state.recognition.stop(); } catch (e) {}
         state.recognition = null;
       }
     }
@@ -1089,6 +1199,18 @@
     };
     localStorage.setItem('fishing_gear_v1', JSON.stringify(state.gear));
     gearModal.style.display = 'none';
+  });
+
+  document.getElementById('voice-help-btn').addEventListener('click', () => {
+    document.getElementById('voice-help-modal').style.display = 'flex';
+  });
+  document.getElementById('close-voice-help-btn').addEventListener('click', () => {
+    document.getElementById('voice-help-modal').style.display = 'none';
+  });
+
+  document.getElementById('reinit-cam-btn').addEventListener('click', () => {
+    if (state.isRecording) return;
+    initCamera();
   });
 
   voiceBtn.addEventListener('click', toggleVoiceControl);
@@ -1130,7 +1252,7 @@
   });
 
   // 初始化
-  checkOrientation(false);
+  checkOrientation();
   detectSupportedMime();
   initCamera();
   requestAnimationFrame(renderLoop);
