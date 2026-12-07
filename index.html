@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fishing HindSight 釣魚預錄相機</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+            overscroll-behavior: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* 隱藏原生捲軸 */
+        ::-webkit-scrollbar { display: none; }
+        /* 錄影呼吸燈動畫 */
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.92); }
+        }
+        .recording-dot {
+            animation: pulse-red 1.2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col justify-between relative bg-black">
+
+    <!-- 隱藏的原生 Video 來源（用來餵給 Canvas 渲染） -->
+    <video id="sourceVideo" playsinline muted autoplay class="hidden"></video>
+
+    <!-- 主畫布：所有鏡頭畫面、模擬測試畫面與釣魚裝備浮水印都在這裡即時合成 -->
+    <canvas id="renderCanvas" class="absolute inset-0 w-full h-full object-contain bg-slate-950 z-0"></canvas>
+
+    <!-- 頂部狀態與浮水印快捷控制列 -->
+    <header class="relative z-20 p-3 sm:p-4 flex flex-col gap-2 pointer-events-none">
+        <!-- 狀態列 -->
+        <div class="flex items-center justify-between bg-slate-900/80 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-2.5 shadow-lg pointer-events-auto">
+            <div class="flex items-center gap-2.5">
+                <span id="statusIndicator" class="w-3 h-3 rounded-full bg-amber-400 inline-block"></span>
+                <div>
+                    <div id="statusText" class="text-xs sm:text-sm font-bold text-white tracking-wide">初始化相機中...</div>
+                    <div id="bufferInfo" class="text-[11px] text-slate-400">緩衝區：0.0s / 15s</div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div id="recordTimer" class="hidden font-mono text-base sm:text-lg font-bold text-red-500">00:00.0</div>
+                <!-- 省電黑屏按鈕 -->
+                <button id="btnBlackScreen" title="省電黑屏模式" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/50 transition active:scale-95">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                </button>
+                <!-- 切換前後鏡頭 / 模擬模式按鈕 -->
+                <button id="btnSwitchCamera" title="切換鏡頭 / 模擬畫面" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-600/50 transition active:scale-95">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- 裝備浮水印開關與設定快捷列（位於左上角浮水印正上方，不會錄進影片） -->
+        <div class="flex flex-wrap items-center justify-between self-start bg-slate-900/80 backdrop-blur-md border border-slate-700/60 rounded-2xl px-3.5 py-2 shadow-lg pointer-events-auto gap-2.5 sm:gap-3">
+            <label class="flex items-center gap-2 cursor-pointer">
+                <span class="text-xs sm:text-sm font-medium text-slate-200">裝備浮水印</span>
+                <div class="relative inline-flex items-center">
+                    <input type="checkbox" id="toggleWatermark" class="sr-only peer" checked>
+                    <div class="w-10 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                </div>
+            </label>
+            <div class="h-4 w-[1px] bg-slate-700"></div>
+            <button id="btnEditGear" class="flex items-center gap-1 text-xs sm:text-sm font-semibold text-cyan-400 hover:text-cyan-300 active:scale-95 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                編輯釣具
+            </button>
+            <div class="h-4 w-[1px] bg-slate-700"></div>
+            <!-- 語音聲控開關按鈕 -->
+            <button id="btnVoiceControl" class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-600/60 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white active:scale-95 transition">
+                <span id="voiceDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                <span id="voiceLabel">語音聲控：關</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 底部操作面板 -->
+    <footer class="relative z-20 p-3 sm:p-5 flex flex-col items-center pointer-events-none">
+        <div class="w-full max-w-md bg-slate-900/85 backdrop-blur-md border border-slate-700/60 rounded-3xl p-4 shadow-2xl pointer-events-auto flex flex-col gap-3">
+            
+            <!-- 參數設定區（錄影中自動鎖定） -->
+            <div id="settingsControls" class="flex flex-col gap-2.5 transition-opacity duration-200">
+                <!-- 預錄秒數選擇 -->
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-300 font-medium">預錄緩衝時間：</span>
+                    <div class="flex gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        <button data-prerec="5" class="prerec-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">5秒</button>
+                        <button data-prerec="10" class="prerec-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">10秒</button>
+                        <button data-prerec="15" class="prerec-btn px-2.5 py-1 rounded-lg bg-cyan-600 text-white font-bold transition">15秒</button>
+                        <button data-prerec="30" class="prerec-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">30秒</button>
+                    </div>
+                </div>
+
+                <!-- 自動分段錄影選擇 -->
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-300 font-medium">自動分段存檔：</span>
+                    <div class="flex gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        <button data-split="0" class="split-btn px-2.5 py-1 rounded-lg bg-cyan-600 text-white font-bold transition">關閉</button>
+                        <button data-split="1" class="split-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">1分鐘</button>
+                        <button data-split="3" class="split-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">3分鐘</button>
+                        <button data-split="5" class="split-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">5分鐘</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 錄影主按鈕與下載檢視區 -->
+            <div class="flex items-center justify-around pt-1">
+                <!-- 最近儲存影片快速預覽按鈕 -->
+                <div class="w-16 flex flex-col items-center">
+                    <button id="btnLastClip" disabled class="w-11 h-11 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-500 disabled:opacity-40 enabled:text-emerald-400 enabled:border-emerald-500/50 enabled:hover:bg-slate-700 transition active:scale-95">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    </button>
+                    <span id="clipCountLabel" class="text-[10px] text-slate-400 mt-1">尚無影片</span>
+                </div>
+
+                <!-- 大顆錄影觸發按鈕 -->
+                <button id="btnRecord" class="w-20 h-20 rounded-full border-4 border-white p-1.5 flex items-center justify-center shadow-lg active:scale-95 transition">
+                    <div id="recordBtnInner" class="w-full h-full rounded-full bg-red-600 transition-all duration-200"></div>
+                </button>
+
+                <!-- 模擬魚訊測試按鈕（方便測試） -->
+                <div class="w-16 flex flex-col items-center">
+                    <button id="btnSimMode" class="w-11 h-11 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-amber-400 hover:bg-slate-700 transition active:scale-95" title="切換模擬釣魚畫面">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                    </button>
+                    <span class="text-[10px] text-slate-400 mt-1">模擬畫面</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 裝備浮水印設定彈出視窗 -->
+    <div id="gearModal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-5 shadow-2xl flex flex-col gap-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                    🎣 設定釣魚裝備浮水印
+                </h2>
+                <button id="btnCloseModal" class="text-slate-400 hover:text-white p-1">✕</button>
+            </div>
+
+            <div class="flex flex-col gap-3 text-sm">
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">釣竿 (Rod)</label>
+                    <input type="text" id="inputRod" placeholder="例如：Shimano Expride 168MH" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">捲線器 (Reel)</label>
+                    <input type="text" id="inputReel" placeholder="例如：Shimano Metanium DC" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">釣線 / 前導 (Line)</label>
+                    <input type="text" id="inputLine" placeholder="例如：PE 1.5號 / 前導 16lb" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">釣餌 / 擬餌 (Lure / Bait)</label>
+                    <input type="text" id="inputLure" placeholder="例如：亮片 14g / 軟蟲" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500">
+                </div>
+            </div>
+
+            <div class="flex gap-2 pt-2">
+                <button id="btnCancelGear" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-semibold hover:bg-slate-700 transition">取消</button>
+                <button id="btnSaveGear" class="flex-1 py-2.5 rounded-xl bg-cyan-600 text-white font-semibold hover:bg-cyan-500 transition">儲存並套用</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 影片回放與下載檢視視窗 -->
+    <div id="previewModal" class="fixed inset-0 z-40 bg-black/90 backdrop-blur-md hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-4 shadow-2xl flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-emerald-400">🎬 預錄合成影片檢視</h3>
+                <button id="btnClosePreview" class="text-slate-400 hover:text-white px-2 py-1">✕</button>
+            </div>
+            <video id="playbackVideo" controls playsinline class="w-full rounded-2xl bg-black max-h-[60vh]"></video>
+            <div class="flex gap-2">
+                <a id="btnDownloadClip" download="Fishing_HindSight.mp4" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-center text-sm font-bold transition">
+                    下載儲存影片
+                </a>
+                <button id="btnClosePreview2" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">關閉</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 省電黑屏鎖遮罩（點擊兩下解除） -->
+    <div id="blackScreenOverlay" class="fixed inset-0 z-50 bg-black hidden flex-col items-center justify-center text-center p-6">
+        <div class="text-slate-700 text-xs mb-2">省電黑屏待機中（預錄緩衝持續運作）</div>
+        <div id="blackScreenStatus" class="text-slate-600 font-mono text-sm mb-8">預錄緩衝中...</div>
+        <button id="btnUnlockScreen" class="px-6 py-3 rounded-full border border-slate-800 text-slate-600 text-xs active:bg-slate-900 active:text-slate-300">
+            點擊兩下解除黑屏
+        </button>
+    </div>
+
+    <!-- 提示訊息框 (Toast) -->
+    <div id="toastBox" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 bg-slate-800/95 border border-slate-600 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300">
+        訊息提示
+    </div>
+
+    <script>
+        /**
+         * 釣魚用預錄相機 Web App (Canvas + MediaRecorder 環形緩衝引擎)
+         */
+        const AppState = {
+            isRecording: false,
+            preRecordSec: 15,
+            autoSplitMin: 0,
+            useSimulatedCamera: false,
+            facingMode: 'environment', // 'environment' 後鏡頭 | 'user' 前鏡頭
+            watermarkEnabled: true,
+            gear: {
+                rod: 'Shimano Expride 168MH',
+                reel: 'Shimano Metanium DC',
+                line: 'PE 1.5號 / 前導 16lb',
+                lure: '亮片 14g / 軟蟲'
+            },
+            // MediaRecorder 環形緩衝區
+            mediaRecorder: null,
+            mimeType: '',
+            fileExt: 'webm',
+            initSegment: null,      // 第一個關鍵初始化標頭片段 (WebM/MP4 Header)
+            ringBuffer: [],         // 存放最近 N 秒的資料塊 { blob, timestamp }
+            bufferStartTime: 0,     // 預錄緩衝開始計算的精準時間戳
+            recordedChunks: [],     // 正式錄影累積的資料塊
+            recordStartTime: 0,
+            timerInterval: null,
+            // 已儲存影片列表
+            savedClips: [],
+            currentStream: null,
+            wakeLock: null,
+            // 語音聲控與音效
+            voiceEnabled: false,
+            recognition: null,
+            audioCtx: null
+        };
+
+        // DOM 元素參照
+        const videoEl = document.getElementById('sourceVideo');
+        const canvas = document.getElementById('renderCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+        const bufferInfo = document.getElementById('bufferInfo');
+        const recordTimer = document.getElementById('recordTimer');
+        const btnRecord = document.getElementById('btnRecord');
+        const recordBtnInner = document.getElementById('recordBtnInner');
+        const settingsControls = document.getElementById('settingsControls');
+
+        // 1. 載入本地儲存的釣具設定
+        function loadGearSettings() {
+            try {
+                const saved = localStorage.getItem('fishing_gear_web_v1');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    AppState.gear = { ...AppState.gear, ...parsed.gear };
+                    AppState.watermarkEnabled = parsed.watermarkEnabled ?? true;
+                }
+            } catch (e) {
+                console.warn('讀取設定失敗', e);
+            }
+            document.getElementById('toggleWatermark').checked = AppState.watermarkEnabled;
+            document.getElementById('inputRod').value = AppState.gear.rod;
+            document.getElementById('inputReel').value = AppState.gear.reel;
+            document.getElementById('inputLine').value = AppState.gear.line;
+            document.getElementById('inputLure').value = AppState.gear.lure;
+        }
+
+        function saveGearSettings() {
+            try {
+                localStorage.setItem('fishing_gear_web_v1', JSON.stringify({
+                    gear: AppState.gear,
+                    watermarkEnabled: AppState.watermarkEnabled
+                }));
+            } catch (e) {
+                console.warn('儲存設定失敗', e);
+            }
+        }
+
+        // 2. 顯示提示 Toast
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toastBox');
+            toast.textContent = msg;
+            toast.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 2600);
+        }
+
+        // 2-1. Web Audio API 即時合成錄影「登一聲」清脆提示音
+        function ensureAudioContext() {
+            if (!AppState.audioCtx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    AppState.audioCtx = new AudioCtx();
+                }
+            }
+            if (AppState.audioCtx && AppState.audioCtx.state === 'suspended') {
+                AppState.audioCtx.resume();
+            }
+            return AppState.audioCtx;
+        }
+
+        function playStartDing() {
+            try {
+                const actx = ensureAudioContext();
+                if (!actx) return;
+                const now = actx.currentTime;
+
+                // 主音 (A5 = 880Hz) + 高八度泛音 (A6 = 1760Hz)，營造清脆「登！」的鈴聲感
+                const osc1 = actx.createOscillator();
+                const osc2 = actx.createOscillator();
+                const gainNode = actx.createGain();
+
+                osc1.type = 'sine';
+                osc2.type = 'triangle';
+                osc1.frequency.setValueAtTime(880, now);
+                osc2.frequency.setValueAtTime(1760, now);
+
+                // 快速起音、柔和尾韻衰減
+                gainNode.gain.setValueAtTime(0.001, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.45, now + 0.02);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+
+                osc1.connect(gainNode);
+                osc2.connect(gainNode);
+                gainNode.connect(actx.destination);
+
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + 0.66);
+                osc2.stop(now + 0.66);
+            } catch (e) {
+                console.warn('音效播放略過', e);
+            }
+        }
+
+        function playStopBeep() {
+            try {
+                const actx = ensureAudioContext();
+                if (!actx) return;
+                const now = actx.currentTime;
+
+                const osc = actx.createOscillator();
+                const gain = actx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(660, now);
+                osc.frequency.setValueAtTime(440, now + 0.12);
+
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.exponentialRampToValueAtTime(0.3, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+
+                osc.connect(gain);
+                gain.connect(actx.destination);
+                osc.start(now);
+                osc.stop(now + 0.32);
+            } catch (e) {}
+        }
+
+        // 2-2. 語音聲控（「開始錄像」/「停止錄影」）
+        function setupVoiceControl() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const btnVoice = document.getElementById('btnVoiceControl');
+            const voiceDot = document.getElementById('voiceDot');
+            const voiceLabel = document.getElementById('voiceLabel');
+
+            if (!SpeechRecognition) {
+                btnVoice.addEventListener('click', () => {
+                    showToast('此瀏覽器不支援語音辨識（建議使用 Chrome 或 Safari）');
+                });
+                return;
+            }
+
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'zh-TW';
+            recognition.continuous = true;
+            recognition.interimResults = true;
+
+            recognition.onstart = () => {
+                voiceDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+                voiceLabel.textContent = '聲控聆聽中';
+                btnVoice.classList.add('border-emerald-500/70', 'text-emerald-300');
+            };
+
+            recognition.onresult = (event) => {
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript.trim();
+                    if (!transcript) continue;
+
+                    // 偵測「開始錄像」或「開始錄影」指令
+                    if (
+                        transcript.includes('開始錄像') ||
+                        transcript.includes('开始录像') ||
+                        transcript.includes('開始錄影') ||
+                        transcript.includes('开始录影') ||
+                        transcript.includes('中魚')
+                    ) {
+                        if (!AppState.isRecording) {
+                            showToast(`🎙️ 語音觸發：「${transcript}」`);
+                            startRecording();
+                        }
+                    } else if (
+                        transcript.includes('停止錄影') ||
+                        transcript.includes('停止錄像') ||
+                        transcript.includes('結束錄影') ||
+                        transcript.includes('結束錄像')
+                    ) {
+                        if (AppState.isRecording) {
+                            showToast(`🎙️ 語音停止：「${transcript}」`);
+                            stopRecording(false);
+                        }
+                    }
+                }
+            };
+
+            recognition.onerror = (e) => {
+                if (e.error === 'not-allowed') {
+                    AppState.voiceEnabled = false;
+                    updateVoiceUI(false);
+                    showToast('麥克風語音權限遭拒');
+                }
+            };
+
+            // 若語音辨識因靜音逾時自動斷開，且開關仍為開啟，自動重連
+            recognition.onend = () => {
+                if (AppState.voiceEnabled) {
+                    try {
+                        recognition.start();
+                    } catch (e) {}
+                } else {
+                    updateVoiceUI(false);
+                }
+            };
+
+            AppState.recognition = recognition;
+
+            btnVoice.addEventListener('click', () => {
+                ensureAudioContext();
+                AppState.voiceEnabled = !AppState.voiceEnabled;
+                if (AppState.voiceEnabled) {
+                    try {
+                        recognition.start();
+                        showToast('🎙️ 語音聲控已開啟，請喊「開始錄像」');
+                    } catch (e) {
+                        showToast('語音啟動中...');
+                    }
+                } else {
+                    recognition.stop();
+                    updateVoiceUI(false);
+                    showToast('語音聲控已關閉');
+                }
+            });
+        }
+
+        function updateVoiceUI(active) {
+            const voiceDot = document.getElementById('voiceDot');
+            const voiceLabel = document.getElementById('voiceLabel');
+            const btnVoice = document.getElementById('btnVoiceControl');
+            if (active) {
+                voiceDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                voiceLabel.textContent = '聲控聆聽中';
+                btnVoice.classList.add('border-emerald-500/70', 'text-emerald-300');
+            } else {
+                voiceDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+                voiceLabel.textContent = '語音聲控：關';
+                btnVoice.classList.remove('border-emerald-500/70', 'text-emerald-300');
+            }
+        }
+
+        // 3. 螢幕防休眠 (Wake Lock API)
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    AppState.wakeLock = await navigator.wakeLock.request('screen');
+                }
+            } catch (err) {
+                console.log('WakeLock 不可用:', err.message);
+            }
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') requestWakeLock();
+        });
+
+        // 4. 初始化相機或切換至模擬模式
+        async function initCameraStream() {
+            if (AppState.currentStream) {
+                AppState.currentStream.getTracks().forEach(t => t.stop());
+                AppState.currentStream = null;
+            }
+
+            if (AppState.useSimulatedCamera) {
+                setupSimulatedCanvasSize();
+                statusIndicator.className = 'w-3 h-3 rounded-full bg-cyan-400 inline-block';
+                statusText.textContent = `模擬水面預錄中 (${AppState.preRecordSec}秒)`;
+                startRingBufferRecorder(null);
+                return;
+            }
+
+            try {
+                const constraints = {
+                    video: {
+                        facingMode: { ideal: AppState.facingMode },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        frameRate: { ideal: 30 }
+                    },
+                    audio: true
+                };
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                AppState.currentStream = stream;
+                videoEl.srcObject = stream;
+                await videoEl.play();
+
+                // 設定 Canvas 解析度與鏡頭一致
+                canvas.width = videoEl.videoWidth || 1280;
+                canvas.height = videoEl.videoHeight || 720;
+
+                statusIndicator.className = 'w-3 h-3 rounded-full bg-amber-400 inline-block';
+                statusText.textContent = `預錄緩衝中 (${AppState.preRecordSec}秒)`;
+                startRingBufferRecorder(stream);
+            } catch (err) {
+                console.warn('無法取得真實鏡頭，自動切換為模擬釣魚水面測試模式:', err);
+                AppState.useSimulatedCamera = true;
+                setupSimulatedCanvasSize();
+                statusIndicator.className = 'w-3 h-3 rounded-full bg-cyan-400 inline-block';
+                statusText.textContent = `模擬預錄中（無相機權限）`;
+                showToast('偵測不到相機，已自動開啟「模擬釣魚畫面」供測試！');
+                startRingBufferRecorder(null);
+            }
+        }
+
+        function setupSimulatedCanvasSize() {
+            const isPortrait = window.innerHeight > window.innerWidth;
+            canvas.width = isPortrait ? 720 : 1280;
+            canvas.height = isPortrait ? 1280 : 720;
+        }
+
+        // 5. Canvas 即時渲染迴圈（畫面 + 釣魚裝備浮水印 + 動態時間戳）
+        let simWaveOffset = 0;
+        function renderLoop() {
+            const w = canvas.width;
+            const h = canvas.height;
+
+            if (!AppState.useSimulatedCamera && videoEl.readyState >= 2) {
+                // 繪製真實相機畫面
+                ctx.drawImage(videoEl, 0, 0, w, h);
+            } else {
+                // 繪製模擬釣魚水面與浮標動畫（方便無鏡頭環境測試）
+                drawSimulatedFishingScene(w, h);
+            }
+
+            // 繪製左上角釣魚裝備浮水印（依據開關狀態）
+            if (AppState.watermarkEnabled) {
+                drawGearWatermark(w, h);
+            }
+
+            // 右上角繪製精準時間戳記 + 目前預錄經過時間（方便回放對照預錄效果）
+            drawTopTimestamp(w, h);
+
+            requestAnimationFrame(renderLoop);
+        }
+
+        // 模擬釣魚水面場景（含波浪與咬餌下沉浮標）
+        function drawSimulatedFishingScene(w, h) {
+            simWaveOffset += 0.04;
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, '#0c4a6e');
+            grad.addColorStop(0.45, '#0369a1');
+            grad.addColorStop(1, '#082f49');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            // 水波紋
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.25)';
+            ctx.lineWidth = 2;
+            for (let row = 0; row < 8; row++) {
+                ctx.beginPath();
+                const baseY = h * 0.35 + row * (h * 0.08);
+                for (let x = 0; x <= w; x += 25) {
+                    const y = baseY + Math.sin(x * 0.015 + simWaveOffset + row) * 8;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+
+            // 模擬釣魚浮標（每 8 秒模擬一次魚訊頓點下沉）
+            const cycle = (Date.now() / 1000) % 8;
+            const isBiting = cycle > 6.2 && cycle < 7.5;
+            const bobberX = w * 0.52 + Math.cos(simWaveOffset * 0.7) * 15;
+            const bobberY = h * 0.55 + (isBiting ? 28 : Math.sin(simWaveOffset * 1.5) * 6);
+
+            // 釣線
+            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.85, h * 0.2);
+            ctx.lineTo(bobberX, bobberY - 25);
+            ctx.stroke();
+
+            // 浮標標尾
+            ctx.fillStyle = isBiting ? '#ef4444' : '#facc15';
+            ctx.fillRect(bobberX - 3, bobberY - 32, 6, 26);
+            // 浮標標身
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.ellipse(bobberX, bobberY, 10, 16, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (isBiting) {
+                ctx.fillStyle = '#fef08a';
+                ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+                ctx.fillText('⚡ 魚訊咬餌！(快按錄影測試預錄回溯)', bobberX - 160, bobberY - 50);
+            }
+        }
+
+        // 在 Canvas 左上角繪製「釣竿、捲線器、線、餌」資訊卡（剛好在上方編輯按鈕列的正下方）
+        function drawGearWatermark(w, h) {
+            const lines = [];
+            if (AppState.gear.rod.trim()) lines.push(`🎣 釣竿：${AppState.gear.rod.trim()}`);
+            if (AppState.gear.reel.trim()) lines.push(`⚙️ 捲線：${AppState.gear.reel.trim()}`);
+            if (AppState.gear.line.trim()) lines.push(`🧵 釣線：${AppState.gear.line.trim()}`);
+            if (AppState.gear.lure.trim()) lines.push(`🐟 釣餌：${AppState.gear.lure.trim()}`);
+
+            if (lines.length === 0) return;
+
+            const scale = Math.max(0.75, Math.min(1.2, w / 1280));
+            const fontSize = Math.round(22 * scale);
+            const lineHeight = Math.round(32 * scale);
+            const paddingX = Math.round(18 * scale);
+            const paddingY = Math.round(14 * scale);
+
+            ctx.font = `bold ${fontSize}px "Noto Sans TC", "Inter", sans-serif`;
+
+            let maxTextW = 0;
+            lines.forEach(line => {
+                const metrics = ctx.measureText(line);
+                if (metrics.width > maxTextW) maxTextW = metrics.width;
+            });
+
+            const boxW = maxTextW + paddingX * 2;
+            const boxH = lines.length * lineHeight + paddingY * 1.6;
+            const marginX = Math.round(24 * scale);
+            // 預留頂部狀態列與編輯按鈕列的高度，讓浮水印正好顯示在編輯按鈕下方
+            const top = Math.max(122, Math.round(135 * scale));
+            const left = marginX;
+
+            // 半透明黑底圓角矩形
+            ctx.fillStyle = 'rgba(9, 13, 22, 0.65)';
+            roundRect(ctx, left, top, boxW, boxH, 14 * scale);
+            ctx.fill();
+
+            // 左側強調色邊條
+            ctx.fillStyle = '#06b6d4';
+            roundRect(ctx, left, top, 5 * scale, boxH, 3 * scale);
+            ctx.fill();
+
+            // 繪製文字與陰影
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+            ctx.shadowBlur = 4;
+            ctx.shadowOffsetX = 1;
+            ctx.shadowOffsetY = 1;
+
+            lines.forEach((line, idx) => {
+                const textY = top + paddingY + fontSize * 0.85 + idx * lineHeight;
+                ctx.fillText(line, left + paddingX + 4 * scale, textY);
+            });
+
+            // 重置陰影
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+        }
+
+        // 右上角繪製日期時間 + 目前預錄時間（與真實時間 100% 同步）
+        function drawTopTimestamp(w, h) {
+            const now = new Date();
+            const nowMs = now.getTime();
+            const timeStr = now.toLocaleTimeString('zh-TW', { hour12: false }) + '.' + String(Math.floor(now.getMilliseconds() / 100));
+            const dateStr = now.toLocaleDateString('zh-TW');
+            const line1 = `${dateStr} ${timeStr}`;
+
+            // 第二行：精準對齊真實經過時間的預錄／錄影計時
+            let line2 = '';
+            if (AppState.isRecording) {
+                const recElapsed = Math.max(0, (nowMs - AppState.recordStartTime) / 1000).toFixed(1);
+                line2 = `● REC 錄影: ${recElapsed}s (含預錄 ${AppState.preRecordSec}s)`;
+            } else {
+                const elapsedBuffer = AppState.bufferStartTime > 0
+                    ? Math.min(AppState.preRecordSec, Math.max(0, (nowMs - AppState.bufferStartTime) / 1000))
+                    : 0;
+                line2 = `↺ 目前預錄: ${elapsedBuffer.toFixed(1)}s / ${AppState.preRecordSec}s`;
+            }
+
+            const scale = Math.max(0.75, Math.min(1.15, w / 1280));
+            const fontSize1 = Math.round(18 * scale);
+            const fontSize2 = Math.round(16 * scale);
+            const padX = Math.round(14 * scale);
+            const padY = Math.round(10 * scale);
+            const lineGap = Math.round(6 * scale);
+
+            ctx.font = `600 ${fontSize1}px monospace`;
+            const w1 = ctx.measureText(line1).width;
+            ctx.font = `bold ${fontSize2}px "Noto Sans TC", monospace`;
+            const w2 = ctx.measureText(line2).width;
+
+            const boxW = Math.max(w1, w2) + padX * 2;
+            const boxH = fontSize1 + fontSize2 + lineGap + padY * 2;
+            const right = w - Math.round(24 * scale);
+            const left = right - boxW;
+            const top = Math.max(122, Math.round(135 * scale));
+
+            ctx.fillStyle = 'rgba(9, 13, 22, 0.65)';
+            roundRect(ctx, left, top, boxW, boxH, 10 * scale);
+            ctx.fill();
+
+            // 第一行：系統日期與時間
+            ctx.font = `600 ${fontSize1}px monospace`;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillText(line1, left + padX, top + padY + fontSize1 * 0.85);
+
+            // 第二行：目前預錄累積時間 / 錄影狀態
+            ctx.font = `bold ${fontSize2}px "Noto Sans TC", monospace`;
+            ctx.fillStyle = AppState.isRecording ? '#f87171' : '#38bdf8';
+            ctx.fillText(line2, left + padX, top + padY + fontSize1 + lineGap + fontSize2 * 0.85);
+        }
+
+        function roundRect(ctx, x, y, width, height, radius) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+        }
+
+        // 6. MediaRecorder 環形預錄緩衝引擎
+        function getSupportedMimeType() {
+            const types = [
+                'video/mp4;codecs=h264,aac',
+                'video/mp4',
+                'video/webm;codecs=vp9,opus',
+                'video/webm;codecs=vp8,opus',
+                'video/webm'
+            ];
+            for (const t of types) {
+                if (MediaRecorder.isTypeSupported(t)) {
+                    return {
+                        mimeType: t,
+                        ext: t.includes('mp4') ? 'mp4' : 'webm'
+                    };
+                }
+            }
+            return { mimeType: '', ext: 'webm' };
+        }
+
+        function startRingBufferRecorder(audioSourceStream) {
+            if (AppState.mediaRecorder && AppState.mediaRecorder.state !== 'inactive') {
+                AppState.mediaRecorder.stop();
+            }
+
+            // 擷取 Canvas 30fps 影像流
+            const canvasStream = canvas.captureStream(30);
+
+            // 若有麥克風音軌則合併進錄影流
+            if (audioSourceStream) {
+                const audioTracks = audioSourceStream.getAudioTracks();
+                if (audioTracks.length > 0) {
+                    canvasStream.addTrack(audioTracks[0]);
+                }
+            }
+
+            const formatInfo = getSupportedMimeType();
+            AppState.mimeType = formatInfo.mimeType;
+            AppState.fileExt = formatInfo.ext;
+
+            const options = formatInfo.mimeType
+                ? { mimeType: formatInfo.mimeType, videoBitsPerSecond: 5000000 }
+                : { videoBitsPerSecond: 5000000 };
+
+            const recorder = new MediaRecorder(canvasStream, options);
+            AppState.initSegment = null;
+            AppState.ringBuffer = [];
+            AppState.recordedChunks = [];
+            AppState.bufferStartTime = Date.now();
+
+            recorder.ondataavailable = (event) => {
+                if (!event.data || event.data.size === 0) return;
+                const now = Date.now();
+
+                // 第一個資料塊包含容器初始化 Header，必須永久保留否則後續片段無法解碼
+                if (!AppState.initSegment) {
+                    AppState.initSegment = event.data;
+                    return;
+                }
+
+                if (AppState.isRecording) {
+                    // 正式錄影中：直接附加到正式錄影陣列
+                    AppState.recordedChunks.push(event.data);
+                } else {
+                    // 待機預錄中：放進環形緩衝區並淘汰超過 N 秒的舊資料塊
+                    AppState.ringBuffer.push({ blob: event.data, timestamp: now });
+                    const cutoff = now - AppState.preRecordSec * 1000;
+                    while (AppState.ringBuffer.length > 0 && AppState.ringBuffer[0].timestamp < cutoff) {
+                        AppState.ringBuffer.shift();
+                    }
+                }
+                updateBufferUI();
+            };
+
+            // 每 250 毫秒切出一個資料塊，大幅提升預錄時間與影像切點的精準度
+            recorder.start(250);
+            AppState.mediaRecorder = recorder;
+        }
+
+        function updateBufferUI() {
+            const elapsedBuffer = AppState.bufferStartTime > 0
+                ? Math.min(AppState.preRecordSec, Math.max(0, (Date.now() - AppState.bufferStartTime) / 1000))
+                : 0;
+            const infoStr = `緩衝區：${elapsedBuffer.toFixed(1)}s / ${AppState.preRecordSec}s (${AppState.fileExt.toUpperCase()})`;
+            bufferInfo.textContent = infoStr;
+            document.getElementById('blackScreenStatus').textContent = AppState.isRecording
+                ? `錄影進行中...`
+                : `預錄待機中 · ${infoStr}`;
+        }
+
+        // 7. 開始正式錄影（將預錄緩衝寫入開頭 + 繼續錄製）
+        function startRecording() {
+            if (AppState.isRecording) return;
+            playStartDing(); // 啟動錄影瞬間發出清脆「登！」一聲提示音
+            AppState.isRecording = true;
+            AppState.recordStartTime = Date.now();
+
+            // 計算實際已累積的預錄精準秒數
+            const preIncludedSec = AppState.bufferStartTime > 0
+                ? Math.min(AppState.preRecordSec, Math.max(0, (AppState.recordStartTime - AppState.bufferStartTime) / 1000)).toFixed(1)
+                : '0.0';
+
+            // 將 initSegment + 環形緩衝區內的 N 秒預錄資料倒入正式錄影陣列開頭
+            AppState.recordedChunks = [];
+            if (AppState.initSegment) {
+                AppState.recordedChunks.push(AppState.initSegment);
+            }
+            AppState.ringBuffer.forEach(item => AppState.recordedChunks.push(item.blob));
+            AppState.ringBuffer = [];
+
+            // 更新 UI 狀態
+            statusIndicator.className = 'w-3 h-3 rounded-full bg-red-500 recording-dot inline-block';
+            statusText.textContent = `正式錄影中 (已含前 ${preIncludedSec} 秒預錄)`;
+            recordTimer.classList.remove('hidden');
+            recordBtnInner.className = 'w-8 h-8 rounded-lg bg-red-600 transition-all duration-200';
+            settingsControls.classList.add('opacity-40', 'pointer-events-none');
+
+            showToast(`🔴 開始錄影！已自動納入前 ${preIncludedSec} 秒畫面`);
+
+            // 啟動計時器與自動分段檢查
+            AppState.timerInterval = setInterval(() => {
+                const elapsedSec = (Date.now() - AppState.recordStartTime) / 1000;
+                const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+                const secs = (elapsedSec % 60).toFixed(1).padStart(4, '0');
+                recordTimer.textContent = `${mins}:${secs}`;
+
+                // 檢查是否到達「自動分段錄影」時間
+                if (AppState.autoSplitMin > 0 && elapsedSec >= AppState.autoSplitMin * 60) {
+                    stopRecording(true);
+                }
+            }, 100);
+        }
+
+        // 8. 停止錄影並合併匯出影片
+        function stopRecording(restartImmediately = false) {
+            if (!AppState.isRecording) return;
+            if (!restartImmediately) {
+                playStopBeep();
+            }
+            AppState.isRecording = false;
+            clearInterval(AppState.timerInterval);
+
+            // 將累積的區塊封裝成完整影片 Blob
+            if (AppState.recordedChunks.length > 0) {
+                const finalBlob = new Blob(AppState.recordedChunks, {
+                    type: AppState.mimeType || 'video/webm'
+                });
+                const url = URL.createObjectURL(finalBlob);
+                const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                const fileName = `Fishing_${timestamp}.${AppState.fileExt}`;
+
+                AppState.savedClips.unshift({ url, fileName, sizeMB: (finalBlob.size / (1024 * 1024)).toFixed(1) });
+                updateSavedClipsUI();
+
+                // 自動觸發下載儲存
+                triggerAutoDownload(url, fileName);
+                showToast(`✅ 影片已合成 (${AppState.savedClips[0].sizeMB} MB)，可點擊左下角回放！`);
+            }
+
+            AppState.recordedChunks = [];
+
+            // 重置錄影器以確保下一輪環形緩衝乾淨無誤
+            startRingBufferRecorder(AppState.currentStream);
+
+            if (restartImmediately) {
+                setTimeout(() => startRecording(), 150);
+            } else {
+                statusIndicator.className = 'w-3 h-3 rounded-full bg-amber-400 inline-block';
+                statusText.textContent = `預錄緩衝中 (${AppState.preRecordSec}秒)`;
+                recordTimer.classList.add('hidden');
+                recordTimer.textContent = '00:00.0';
+                recordBtnInner.className = 'w-full h-full rounded-full bg-red-600 transition-all duration-200';
+                settingsControls.classList.remove('opacity-40', 'pointer-events-none');
+            }
+        }
+
+        function triggerAutoDownload(url, fileName) {
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function updateSavedClipsUI() {
+            const btnLast = document.getElementById('btnLastClip');
+            const label = document.getElementById('clipCountLabel');
+            if (AppState.savedClips.length > 0) {
+                btnLast.disabled = false;
+                label.textContent = `檢視 (${AppState.savedClips.length})`;
+                label.classList.replace('text-slate-400', 'text-emerald-400');
+            }
+        }
+
+        // 9. 事件監聽綁定
+        btnRecord.addEventListener('click', () => {
+            if (AppState.isRecording) stopRecording(false);
+            else startRecording();
+        });
+
+        // 浮水印開關
+        document.getElementById('toggleWatermark').addEventListener('change', (e) => {
+            AppState.watermarkEnabled = e.target.checked;
+            saveGearSettings();
+            showToast(AppState.watermarkEnabled ? '已開啟釣魚裝備浮水印' : '已隱藏釣魚裝備浮水印');
+        });
+
+        // 編輯釣具彈窗控制
+        const gearModal = document.getElementById('gearModal');
+        document.getElementById('btnEditGear').addEventListener('click', () => {
+            gearModal.classList.remove('hidden');
+            gearModal.classList.add('flex');
+        });
+        const closeGearModal = () => {
+            gearModal.classList.add('hidden');
+            gearModal.classList.remove('flex');
+        };
+        document.getElementById('btnCloseModal').addEventListener('click', closeGearModal);
+        document.getElementById('btnCancelGear').addEventListener('click', closeGearModal);
+        document.getElementById('btnSaveGear').addEventListener('click', () => {
+            AppState.gear.rod = document.getElementById('inputRod').value;
+            AppState.gear.reel = document.getElementById('inputReel').value;
+            AppState.gear.line = document.getElementById('inputLine').value;
+            AppState.gear.lure = document.getElementById('inputLure').value;
+            saveGearSettings();
+            closeGearModal();
+            showToast('🎣 釣具浮水印已更新並即時套用！');
+        });
+
+        // 預錄秒數按鈕切換
+        document.querySelectorAll('.prerec-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.prerec-btn').forEach(b => {
+                    b.className = 'prerec-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition';
+                });
+                btn.className = 'prerec-btn px-2.5 py-1 rounded-lg bg-cyan-600 text-white font-bold transition';
+                AppState.preRecordSec = parseInt(btn.dataset.prerec, 10);
+                statusText.textContent = `預錄緩衝中 (${AppState.preRecordSec}秒)`;
+                updateBufferUI();
+            });
+        });
+
+        // 自動分段按鈕切換
+        document.querySelectorAll('.split-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.split-btn').forEach(b => {
+                    b.className = 'split-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition';
+                });
+                btn.className = 'split-btn px-2.5 py-1 rounded-lg bg-cyan-600 text-white font-bold transition';
+                AppState.autoSplitMin = parseInt(btn.dataset.split, 10);
+            });
+        });
+
+        // 切換前後鏡頭
+        document.getElementById('btnSwitchCamera').addEventListener('click', () => {
+            if (AppState.isRecording) {
+                showToast('錄影中無法切換鏡頭');
+                return;
+            }
+            AppState.useSimulatedCamera = false;
+            AppState.facingMode = AppState.facingMode === 'environment' ? 'user' : 'environment';
+            initCameraStream();
+        });
+
+        // 切換模擬測試畫面
+        document.getElementById('btnSimMode').addEventListener('click', () => {
+            if (AppState.isRecording) {
+                showToast('錄影中無法切換畫面來源');
+                return;
+            }
+            AppState.useSimulatedCamera = !AppState.useSimulatedCamera;
+            initCameraStream();
+            showToast(AppState.useSimulatedCamera ? '已切換至模擬釣魚水面測試' : '已切換回實體鏡頭');
+        });
+
+        // 回放檢視最近錄製的影片
+        const previewModal = document.getElementById('previewModal');
+        const playbackVideo = document.getElementById('playbackVideo');
+        const btnDownloadClip = document.getElementById('btnDownloadClip');
+
+        document.getElementById('btnLastClip').addEventListener('click', () => {
+            if (AppState.savedClips.length === 0) return;
+            const latest = AppState.savedClips[0];
+            playbackVideo.src = latest.url;
+            btnDownloadClip.href = latest.url;
+            btnDownloadClip.download = latest.fileName;
+            previewModal.classList.remove('hidden');
+            previewModal.classList.add('flex');
+            playbackVideo.play();
+        });
+
+        const closePreview = () => {
+            playbackVideo.pause();
+            previewModal.classList.add('hidden');
+            previewModal.classList.remove('flex');
+        };
+        document.getElementById('btnClosePreview').addEventListener('click', closePreview);
+        document.getElementById('btnClosePreview2').addEventListener('click', closePreview);
+
+        // 省電黑屏模式
+        const blackOverlay = document.getElementById('blackScreenOverlay');
+        document.getElementById('btnBlackScreen').addEventListener('click', () => {
+            blackOverlay.classList.remove('hidden');
+            blackOverlay.classList.add('flex');
+        });
+        let lastTapTime = 0;
+        document.getElementById('btnUnlockScreen').addEventListener('click', () => {
+            const now = Date.now();
+            if (now - lastTapTime < 450) {
+                blackOverlay.classList.add('hidden');
+                blackOverlay.classList.remove('flex');
+            } else {
+                showToast('再點一下即可解除黑屏');
+            }
+            lastTapTime = now;
+        });
+
+        // 支援鍵盤空白鍵 / 音量鍵外接藍牙快門觸發錄影
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement.tagName === 'INPUT') return;
+            if (e.code === 'Space' || e.code === 'Enter' || e.key === 'AudioVolumeUp' || e.key === 'AudioVolumeDown') {
+                e.preventDefault();
+                if (AppState.isRecording) stopRecording(false);
+                else startRecording();
+            }
+        });
+
+        // 啟動應用程式
+        window.addEventListener('load', () => {
+            loadGearSettings();
+            setupVoiceControl();
+            requestWakeLock();
+            initCameraStream();
+            setInterval(updateBufferUI, 100);
+            requestAnimationFrame(renderLoop);
+        });
+    </script>
+</body>
+</html>
