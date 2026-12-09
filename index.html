@@ -36,7 +36,6 @@
       overflow: hidden;
     }
 
-    /* 保持在 DOM 內運作但不佔版面（避免部分手機瀏覽器因 display:none 凍結畫面） */
     #video {
       position: absolute;
       width: 1px;
@@ -51,30 +50,54 @@
       inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
       background: #000;
       z-index: 1;
     }
 
     .viewfinder-frame {
       position: absolute;
-      inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      inset: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
       pointer-events: none;
       z-index: 2;
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 16px;
     }
 
+    #gesture-banner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 30;
+      background: rgba(16, 185, 129, 0.92);
+      color: #fff;
+      padding: 14px 22px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 700;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
+      border: 2px solid #a7f3d0;
+      cursor: pointer;
+      display: none;
+      white-space: nowrap;
+      animation: bouncePulse 1.6s infinite;
+    }
+    @keyframes bouncePulse {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); }
+      50% { transform: translate(-50%, -50%) scale(1.05); }
+    }
+
     /* 頂部 HUD */
     .hud-top {
       position: absolute;
-      top: max(14px, env(safe-area-inset-top));
-      left: max(14px, env(safe-area-inset-left));
-      right: max(14px, env(safe-area-inset-right));
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
       z-index: 10;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
       pointer-events: none;
     }
     .hud-top > * { pointer-events: auto; }
@@ -82,7 +105,6 @@
     .status-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 8px;
       flex-wrap: wrap;
     }
@@ -94,7 +116,7 @@
       background: var(--bg-glass);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      padding: 7px 14px;
+      padding: 6px 13px;
       border-radius: 999px;
       font-size: 13px;
       font-weight: 600;
@@ -139,7 +161,7 @@
       color: var(--text-main);
       border: 1px solid var(--border-glass);
       border-radius: 10px;
-      padding: 7px 11px;
+      padding: 6px 10px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
@@ -154,14 +176,13 @@
     .pill-btn.danger { background: rgba(239, 68, 68, 0.25); border-color: var(--accent-red); color: #fecaca; }
     .pill-btn.success { background: var(--accent-green); border-color: #34d399; color: #fff; font-size: 14px; padding: 10px 14px; }
 
-    /* 語音即時辨識字幕浮標 */
     .voice-toast {
       display: none;
       background: rgba(16, 185, 129, 0.22);
       border: 1px solid rgba(52, 211, 153, 0.45);
       color: #a7f3d0;
-      font-size: 12px;
-      padding: 5px 11px;
+      font-size: 11px;
+      padding: 4px 10px;
       border-radius: 999px;
       width: fit-content;
       max-width: 90%;
@@ -170,12 +191,12 @@
       text-overflow: ellipsis;
     }
 
-    /* 控制面板 */
+    /* 控制面板（預設直式：底部） */
     .hud-controls {
       position: absolute;
-      bottom: max(14px, env(safe-area-inset-bottom));
-      left: max(14px, env(safe-area-inset-left));
-      right: max(14px, env(safe-area-inset-right));
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
       z-index: 10;
       background: var(--bg-glass);
       backdrop-filter: blur(14px);
@@ -255,6 +276,7 @@
       justify-content: center;
       cursor: pointer;
       box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+      flex-shrink: 0;
     }
     .record-btn:active { transform: scale(0.93); }
     .record-inner {
@@ -285,6 +307,7 @@
       align-items: center;
       justify-content: center;
       position: relative;
+      flex-shrink: 0;
     }
     .badge {
       position: absolute;
@@ -298,28 +321,116 @@
       display: none;
     }
 
-    /* 橫向模式自動適應 */
+    /* ==========================================================
+       橫向模式 (Landscape) 專業運動相機雙欄操作塢優化
+       ========================================================== */
     @media (orientation: landscape) {
-      .hud-top { right: 230px; gap: 6px; }
+      .hud-top {
+        top: max(10px, env(safe-area-inset-top));
+        left: max(12px, env(safe-area-inset-left));
+        right: 265px; /* 留出右側操作塢與右上角時間戳記空間 */
+        gap: 5px;
+      }
+      .status-pill {
+        padding: 5px 11px;
+        font-size: 12px;
+      }
+      .pill-btn {
+        padding: 5px 9px;
+        font-size: 11px;
+        border-radius: 8px;
+      }
+
+      /* 右側懸浮雙欄操作塢：左欄設定參數 + 右欄快門控制 */
       .hud-controls {
-        top: max(14px, env(safe-area-inset-top));
-        bottom: max(14px, env(safe-area-inset-bottom));
+        top: 52px; /* 避開畫布右上角的日期時間戳記 */
+        bottom: max(10px, env(safe-area-inset-bottom));
         left: auto;
-        right: max(14px, env(safe-area-inset-right));
-        width: 205px;
+        right: max(12px, env(safe-area-inset-right));
+        width: 238px;
+        flex-direction: row;
+        align-items: stretch;
+        justify-content: space-between;
+        padding: 10px 10px;
+        gap: 10px;
+        border-radius: 20px;
+      }
+
+      .settings-group {
+        flex: 1;
+        justify-content: space-around;
+        gap: 6px;
+        overflow-y: auto;
+      }
+
+      .chips-scroll {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 4px;
+        overflow-x: visible;
+      }
+      .chips-label {
+        font-size: 10px;
+        text-align: center;
+        margin: 0;
+      }
+      .chips-grid-wrap {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+      }
+      .chip {
+        padding: 4px 4px;
+        font-size: 11px;
+        text-align: center;
+      }
+
+      /* 最右側直排快門與功能鍵 */
+      .shutter-row {
+        width: 72px;
         flex-direction: column;
         justify-content: space-between;
-        padding: 12px 10px;
+        align-items: center;
+        padding-top: 0;
+        border-left: 1px solid rgba(255, 255, 255, 0.12);
+        padding-left: 8px;
       }
-      .chips-scroll { justify-content: flex-start; flex-wrap: wrap; gap: 4px; }
-      .chip { padding: 4px 8px; font-size: 11px; }
-      .shutter-row { flex-wrap: wrap; gap: 8px; justify-content: center; }
-      .record-btn { width: 64px; height: 64px; }
-      .record-inner { width: 48px; height: 48px; }
-      .circle-btn { width: 40px; height: 40px; font-size: 16px; }
+      .record-btn {
+        width: 62px;
+        height: 62px;
+      }
+      .record-inner {
+        width: 46px;
+        height: 46px;
+      }
+      .record-btn.recording .record-inner {
+        width: 24px;
+        height: 24px;
+      }
+      .circle-btn {
+        width: 38px;
+        height: 38px;
+        font-size: 15px;
+      }
+      .landscape-sub-btns {
+        display: flex;
+        gap: 6px;
+      }
     }
 
-    /* 省電黑屏覆蓋層 */
+    /* 直向模式保持原本橫排對齊 */
+    @media (orientation: portrait) {
+      .chips-grid-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .landscape-sub-btns {
+        display: contents;
+      }
+    }
+
     #blackout-overlay {
       position: fixed;
       inset: 0;
@@ -334,7 +445,6 @@
       gap: 10px;
     }
 
-    /* 彈窗樣式 */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -412,45 +522,51 @@
   <canvas id="canvas"></canvas>
   <div class="viewfinder-frame"></div>
 
+  <button id="gesture-banner">🎙️ 點擊螢幕啟用語音聲控</button>
+
   <!-- 頂部狀態與工具列 -->
   <div class="hud-top">
     <div class="status-row">
       <div class="status-pill">
         <span class="dot" id="status-dot"></span>
-        <span id="status-text">啟動相機中...</span>
+        <span id="status-text">正在請求相機與麥克風權限...</span>
         <span class="orientation-badge" id="orient-badge">直式 9:16</span>
       </div>
     </div>
 
     <div class="toolbar-row">
       <button class="pill-btn active" id="toggle-wm-btn">🏷️ 浮水印：開</button>
-      <button class="pill-btn" id="edit-gear-btn">✏️ 編輯釣具</button>
-      <button class="pill-btn" id="voice-btn">🎙️ 聲控：關</button>
-      <button class="pill-btn" id="voice-help-btn">💬 語音指令</button>
-      <button class="pill-btn" id="reinit-cam-btn">📷 重啟鏡頭</button>
+      <button class="pill-btn" id="edit-gear-btn">✏️ 釣具</button>
+      <button class="pill-btn voice-on" id="voice-btn">🎙️ 聲控：開</button>
+      <button class="pill-btn" id="voice-help-btn">💬 指令</button>
+      <button class="pill-btn" id="reinit-cam-btn">📷 重啟</button>
     </div>
 
-    <div class="voice-toast" id="voice-toast">🎙️ 聆聽中...</div>
+    <div class="voice-toast" id="voice-toast">🎙️ 準備啟動語音聲控...</div>
   </div>
 
-  <!-- 底部 / 右側控制面板 -->
+  <!-- 底部 / 右側雙欄控制面板 -->
   <div class="hud-controls">
     <div class="settings-group" id="settings-group">
       <div class="chips-scroll" id="prerecord-row">
-        <span class="chips-label">預錄</span>
-        <button class="chip" data-sec="15">15秒</button>
-        <button class="chip selected" data-sec="30">30秒</button>
-        <button class="chip" data-sec="60">1分</button>
-        <button class="chip" data-sec="120">2分</button>
-        <button class="chip" data-sec="180">3分</button>
+        <span class="chips-label">預錄時間</span>
+        <div class="chips-grid-wrap">
+          <button class="chip" data-sec="15">15秒</button>
+          <button class="chip selected" data-sec="30">30秒</button>
+          <button class="chip" data-sec="60">1分</button>
+          <button class="chip" data-sec="120">2分</button>
+          <button class="chip" data-sec="180">3分</button>
+        </div>
       </div>
 
       <div class="chips-scroll" id="split-row">
-        <span class="chips-label">分段</span>
-        <button class="chip selected" data-min="0">關閉</button>
-        <button class="chip" data-min="1">1分</button>
-        <button class="chip" data-min="3">3分</button>
-        <button class="chip" data-min="5">5分</button>
+        <span class="chips-label">自動分段</span>
+        <div class="chips-grid-wrap">
+          <button class="chip selected" data-min="0">關閉</button>
+          <button class="chip" data-min="1">1分</button>
+          <button class="chip" data-min="3">3分</button>
+          <button class="chip" data-min="5">5分</button>
+        </div>
       </div>
     </div>
 
@@ -462,8 +578,10 @@
       <button class="record-btn" id="record-btn" title="開始/停止錄影">
         <div class="record-inner"></div>
       </button>
-      <button class="circle-btn" id="switch-cam-btn" title="切換前後鏡頭">🔄</button>
-      <button class="circle-btn" id="blackout-btn" title="省電黑屏">🌙</button>
+      <div class="landscape-sub-btns">
+        <button class="circle-btn" id="switch-cam-btn" title="切換前後鏡頭">🔄</button>
+        <button class="circle-btn" id="blackout-btn" title="省電黑屏">🌙</button>
+      </div>
     </div>
   </div>
 </div>
@@ -556,6 +674,7 @@
   const editGearBtn = document.getElementById('edit-gear-btn');
   const voiceBtn = document.getElementById('voice-btn');
   const voiceToast = document.getElementById('voice-toast');
+  const gestureBanner = document.getElementById('gesture-banner');
   const switchCamBtn = document.getElementById('switch-cam-btn');
   const blackoutBtn = document.getElementById('blackout-btn');
   const blackoutOverlay = document.getElementById('blackout-overlay');
@@ -572,10 +691,13 @@
   const inputLine = document.getElementById('input-line');
   const inputLure = document.getElementById('input-lure');
 
-  // 狀態管理
+  const savedVoicePref = localStorage.getItem('fishing_voice_enabled');
+  const defaultVoiceOn = savedVoicePref === null ? true : savedVoicePref === 'true';
+
   const state = {
     facingMode: 'environment',
     isPortrait: window.innerHeight >= window.innerWidth,
+    lockedPortrait: window.innerHeight >= window.innerWidth, // 鎖定目前 MediaRecorder 的畫布方向
     stream: null,
     cameraReady: false,
     mediaRecorder: null,
@@ -597,13 +719,13 @@
       line: 'PE 1.5號 / 前導 16lb',
       lure: '亮片 14g / 軟蟲'
     },
-    voiceEnabled: false,
+    voiceEnabled: defaultVoiceOn,
     recognition: null,
     voiceRunning: false,
-    latestClip: null
+    latestClip: null,
+    orientDebounceTimer: null
   };
 
-  // 擴充語音指令清單
   const START_COMMANDS = [
     '開始錄像', '開始錄影', '開始', '錄影', '錄像',
     '中魚', '中魚了', '咬了', '拉竿', '起魚',
@@ -621,17 +743,29 @@
     return s === 0 ? `${m}分` : `${m}分${String(s).padStart(2, '0')}秒`;
   }
 
-  // 直橫向切換（僅調整畫布排版比例，不中斷硬體相機串流避免黑屏）
-  function checkOrientation() {
+  // 安全處理直橫向切換：待機預錄時自動重建對應解析度的 MediaRecorder，避免編碼器崩潰
+  function handleOrientationChange() {
     const nowPortrait = window.innerHeight >= window.innerWidth;
     state.isPortrait = nowPortrait;
     orientBadge.textContent = nowPortrait ? '直式 9:16' : '橫式 16:9';
+
+    if (nowPortrait !== state.lockedPortrait) {
+      clearTimeout(state.orientDebounceTimer);
+      state.orientDebounceTimer = setTimeout(() => {
+        // 若不在正式錄影中，同步更新畫布尺寸並安全重啟預錄緩衝區
+        if (!state.isRecording && state.cameraReady) {
+          state.lockedPortrait = nowPortrait;
+          canvas.width = nowPortrait ? 720 : 1280;
+          canvas.height = nowPortrait ? 1280 : 720;
+          startMediaRecorder();
+        }
+      }, 300);
+    }
   }
 
-  window.addEventListener('resize', checkOrientation);
-  window.addEventListener('orientationchange', () => setTimeout(checkOrientation, 150));
+  window.addEventListener('resize', handleOrientationChange);
+  window.addEventListener('orientationchange', () => setTimeout(handleOrientationChange, 200));
 
-  // 螢幕防休眠
   async function requestWakeLock() {
     try {
       if ('wakeLock' in navigator) {
@@ -648,7 +782,6 @@
     }
   });
 
-  // 合成「登」一聲提示音
   function playDing(isStart = true) {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -702,10 +835,9 @@
     }
   }
 
-  // 安全開啟相機（使用寬鬆標準約束並等待 loadedmetadata 確保有畫面）
   async function initCamera() {
     state.cameraReady = false;
-    statusText.textContent = '啟動相機中...';
+    statusText.textContent = '正在請求相機與麥克風權限...';
 
     if (state.stream) {
       state.stream.getTracks().forEach(t => t.stop());
@@ -713,7 +845,6 @@
     }
 
     try {
-      // 第一段：請求標準 720p 與音訊（最穩定，不會因直向反轉參數被手機拒絕）
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -725,7 +856,6 @@
           audio: true
         });
       } catch (firstErr) {
-        // 降級重試：僅要求基本視訊與音訊，確保任何機型都能出畫面
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: state.facingMode },
           audio: true
@@ -738,7 +868,6 @@
       video.setAttribute('playsinline', '');
       video.setAttribute('webkit-playsinline', '');
 
-      // 等待相機實際畫面幀就緒
       await new Promise((resolve) => {
         if (video.readyState >= 2 && video.videoWidth > 0) {
           resolve();
@@ -749,12 +878,23 @@
       });
 
       await video.play();
+
+      // 鎖定初始畫布解析度後再啟動錄影器
+      state.isPortrait = window.innerHeight >= window.innerWidth;
+      state.lockedPortrait = state.isPortrait;
+      orientBadge.textContent = state.lockedPortrait ? '直式 9:16' : '橫式 16:9';
+      canvas.width = state.lockedPortrait ? 720 : 1280;
+      canvas.height = state.lockedPortrait ? 1280 : 720;
+
       state.cameraReady = true;
       requestWakeLock();
       startMediaRecorder();
+
+      if (state.voiceEnabled) {
+        startVoiceRecognition();
+      }
     } catch (err) {
-      statusText.textContent = '相機啟動失敗，請點「重啟鏡頭」';
-      console.error('Camera init error:', err);
+      statusText.textContent = '請允許相機與麥克風權限（點「重啟」）';
     }
   }
 
@@ -762,6 +902,7 @@
     try {
       if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
         state.mediaRecorder.ondataavailable = null;
+        state.mediaRecorder.onerror = null;
         state.mediaRecorder.stop();
       }
     } catch (e) {}
@@ -771,13 +912,20 @@
     state.bufferStartTime = Date.now();
     state.lastChunkTime = Date.now();
 
-    const canvasStream = canvas.captureStream(24); // 24fps 流暢且大幅降低長預錄記憶體與 CPU 負擔
+    // 確保在啟動 captureStream 前畫布已經具有明確尺寸
+    const targetW = state.lockedPortrait ? 720 : 1280;
+    const targetH = state.lockedPortrait ? 1280 : 720;
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const canvasStream = canvas.captureStream(24);
     const audioTracks = state.stream ? state.stream.getAudioTracks() : [];
     if (audioTracks.length > 0) {
       canvasStream.addTrack(audioTracks[0]);
     }
 
-    // 2.8 Mbps 兼顧 720p 清晰度，且 3 分鐘預錄僅佔約 60MB RAM，避免手機記憶體溢位當機
     const options = state.mimeType ? { mimeType: state.mimeType, videoBitsPerSecond: 2800000 } : {};
     const recorder = new MediaRecorder(canvasStream, options);
 
@@ -800,7 +948,6 @@
       } else {
         state.preChunks.push({ blob: e.data, ts: now });
         const cutoff = now - state.preRecordSec * 1000;
-        // 嚴格清理過期緩衝並限制最大陣列上限，防止記憶體洩漏當掉
         while (state.preChunks.length > 0 && (state.preChunks[0].ts < cutoff || state.preChunks.length > 200)) {
           state.preChunks.shift();
         }
@@ -813,20 +960,15 @@
       }
     };
 
-    // 每 1000ms (1秒) 切分一塊，減輕手機 GC 與主執行緒壓力
     recorder.start(1000);
     state.mediaRecorder = recorder;
   }
 
-  // 看門狗機制（Watchdog）：防止預錄滿了之後錄影機或語音辨識假死卡住
   setInterval(() => {
     const now = Date.now();
-    // 1. 檢查 MediaRecorder 是否超過 4 秒沒有吐出資料塊（代表瀏覽器編碼器卡死）
     if (state.cameraReady && !state.isRecording && state.lastChunkTime > 0 && (now - state.lastChunkTime > 4500)) {
-      console.warn('MediaRecorder stalled, auto recovering...');
       startMediaRecorder();
     }
-    // 2. 檢查語音聲控是否被系統靜音斷開，若是則自動重啟聆聽
     if (state.voiceEnabled && !state.voiceRunning && state.recognition) {
       try {
         state.recognition.start();
@@ -865,10 +1007,11 @@
   }
 
   function renderLoop() {
-    const targetW = state.isPortrait ? 720 : 1280;
-    const targetH = state.isPortrait ? 1280 : 720;
+    // 畫布尺寸嚴格跟隨 lockedPortrait，絕不在 MediaRecorder 運作中途無預警改變尺寸
+    const targetW = state.lockedPortrait ? 720 : 1280;
+    const targetH = state.lockedPortrait ? 1280 : 720;
 
-    if (!state.isRecording && (canvas.width !== targetW || canvas.height !== targetH)) {
+    if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
     }
@@ -892,7 +1035,7 @@
     const shortSide = Math.min(canvas.width, canvas.height);
     const scale = shortSide / 720;
 
-    // 1. 左上角：釣魚裝備浮水印
+    // 1. 左上角：釣魚裝備浮水印（橫屏與直屏皆緊貼頂部控制列下方，不遮擋畫面）
     if (state.watermarkEnabled) {
       const lines = [
         state.gear.rod ? `🎣 釣竿: ${state.gear.rod}` : '',
@@ -902,16 +1045,16 @@
       ].filter(Boolean);
 
       if (lines.length > 0) {
-        const fontSize = Math.round(20 * scale);
-        const lineHeight = Math.round(28 * scale);
-        const pad = Math.round(13 * scale);
+        const fontSize = Math.round((state.lockedPortrait ? 20 : 18) * scale);
+        const lineHeight = Math.round((state.lockedPortrait ? 28 : 25) * scale);
+        const pad = Math.round(12 * scale);
         ctx.font = `bold ${fontSize}px -apple-system, sans-serif`;
 
         let maxW = 0;
         lines.forEach(l => { maxW = Math.max(maxW, ctx.measureText(l).width); });
 
-        const boxX = Math.round(22 * scale);
-        const boxY = Math.round((state.isPortrait ? 145 : 110) * scale);
+        const boxX = Math.round(20 * scale);
+        const boxY = Math.round((state.lockedPortrait ? 145 : 96) * scale);
         const boxW = Math.min(canvas.width - boxX * 2, maxW + pad * 2);
         const boxH = lines.length * lineHeight + pad * 1.4;
 
@@ -933,27 +1076,26 @@
       }
     }
 
-    // 2. 右上角：僅保留日期與時間戳記（無預錄時間浮水印）
+    // 2. 右上角：日期與時間戳記（橫屏時正好位於右側操作塢上方）
     const now = new Date();
     const timeStr = `${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} ` +
                     `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
 
-    const tsFontSize = Math.round(18 * scale);
-    const tsPad = Math.round(10 * scale);
+    const tsFontSize = Math.round(17 * scale);
+    const tsPad = Math.round(9 * scale);
     ctx.font = `700 ${tsFontSize}px monospace`;
     const tsW = ctx.measureText(timeStr).width + tsPad * 2;
-    const tsH = tsFontSize + tsPad * 1.7;
-    const tsX = canvas.width - tsW - Math.round(22 * scale);
-    const tsY = Math.round(22 * scale);
+    const tsH = tsFontSize + tsPad * 1.6;
+    const tsX = canvas.width - tsW - Math.round(20 * scale);
+    const tsY = Math.round(14 * scale);
 
-    ctx.fillStyle = 'rgba(10, 14, 22, 0.62)';
-    drawRoundRect(tsX, tsY, tsW, tsH, 10 * scale);
+    ctx.fillStyle = 'rgba(10, 14, 22, 0.65)';
+    drawRoundRect(tsX, tsY, tsW, tsH, 9 * scale);
     ctx.fill();
 
     ctx.fillStyle = '#f8fafc';
     ctx.fillText(timeStr, tsX + tsPad, tsY + tsPad + tsFontSize * 0.85);
 
-    // 頂部網頁狀態提示
     if (state.isRecording) {
       const recSec = Math.floor((Date.now() - state.recStartTime) / 1000);
       statusText.textContent = `REC ${formatDurationLabel(recSec)} (含前 ${formatDurationLabel(state.preRecordSec)})`;
@@ -1002,7 +1144,7 @@
       const blob = new Blob(chunksToSave, { type: mime });
       const d = new Date();
       const stamp = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}${String(d.getSeconds()).padStart(2,'0')}`;
-      const orientTag = state.isPortrait ? 'V' : 'H';
+      const orientTag = state.lockedPortrait ? 'V' : 'H';
       const filename = `Fishing_${orientTag}_${stamp}.${state.fileExt}`;
 
       if (restartImmediately) {
@@ -1017,6 +1159,14 @@
         openPreviewModal();
       }
     }
+
+    // 停止錄影後，同步更新為當前最新的手機螢幕方向再啟動下一輪預錄
+    const nowPortrait = window.innerHeight >= window.innerWidth;
+    state.isPortrait = nowPortrait;
+    state.lockedPortrait = nowPortrait;
+    orientBadge.textContent = nowPortrait ? '直式 9:16' : '橫式 16:9';
+    canvas.width = nowPortrait ? 720 : 1280;
+    canvas.height = nowPortrait ? 1280 : 720;
 
     startMediaRecorder();
     if (restartImmediately) {
@@ -1090,21 +1240,33 @@
   });
   document.getElementById('close-preview-btn').addEventListener('click', closePreviewModal);
 
-  // 強化版語音聲控引擎（防斷線自動重啟 + 多詞庫辨識）
-  function toggleVoiceControl() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      alert('此瀏覽器不支援語音辨識功能（建議使用 Android Chrome 或 Safari）');
-      return;
-    }
-
-    state.voiceEnabled = !state.voiceEnabled;
-    if (state.voiceEnabled) {
+  function updateVoiceUI(isOn) {
+    if (isOn) {
       voiceBtn.textContent = '🎙️ 聲控：開';
       voiceBtn.classList.add('voice-on');
       voiceToast.style.display = 'block';
-      voiceToast.textContent = '🎙️ 語音聆聽中（可喊「中魚」、「開始錄像」...）';
+    } else {
+      voiceBtn.textContent = '🎙️ 聲控：關';
+      voiceBtn.classList.remove('voice-on');
+      voiceToast.style.display = 'none';
+      gestureBanner.style.display = 'none';
+    }
+  }
 
+  function startVoiceRecognition() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      voiceToast.style.display = 'block';
+      voiceToast.textContent = '⚠️ 此瀏覽器不支援語音辨識';
+      return;
+    }
+
+    if (state.voiceRunning && state.recognition) return;
+
+    updateVoiceUI(true);
+    voiceToast.textContent = '🎙️ 語音聆聽中（可喊「中魚」、「開始錄像」...）';
+
+    if (!state.recognition) {
       const rec = new SpeechRecognition();
       rec.lang = 'zh-TW';
       rec.continuous = true;
@@ -1112,6 +1274,8 @@
 
       rec.onstart = () => {
         state.voiceRunning = true;
+        gestureBanner.style.display = 'none';
+        voiceToast.textContent = '🎙️ 語音聲控已啟動，隨時聆聽中...';
       };
 
       rec.onresult = (event) => {
@@ -1136,11 +1300,8 @@
       rec.onerror = (e) => {
         state.voiceRunning = false;
         if (e.error === 'not-allowed') {
-          state.voiceEnabled = false;
-          voiceBtn.textContent = '🎙️ 聲控：關';
-          voiceBtn.classList.remove('voice-on');
-          voiceToast.style.display = 'none';
-          alert('麥克風語音辨識權限被拒絕');
+          gestureBanner.style.display = 'block';
+          voiceToast.textContent = '👆 請輕觸螢幕任何位置以啟用語音聲控';
         }
       };
 
@@ -1154,18 +1315,49 @@
       };
 
       state.recognition = rec;
-      try { rec.start(); } catch (e) {}
-    } else {
-      voiceBtn.textContent = '🎙️ 聲控：關';
-      voiceBtn.classList.remove('voice-on');
-      voiceToast.style.display = 'none';
-      state.voiceRunning = false;
-      if (state.recognition) {
-        try { state.recognition.stop(); } catch (e) {}
-        state.recognition = null;
-      }
+    }
+
+    try {
+      state.recognition.start();
+    } catch (e) {
+      gestureBanner.style.display = 'block';
     }
   }
+
+  function stopVoiceRecognition() {
+    state.voiceRunning = false;
+    if (state.recognition) {
+      try { state.recognition.stop(); } catch (e) {}
+      state.recognition = null;
+    }
+    updateVoiceUI(false);
+  }
+
+  function toggleVoiceControl() {
+    state.voiceEnabled = !state.voiceEnabled;
+    localStorage.setItem('fishing_voice_enabled', String(state.voiceEnabled));
+    if (state.voiceEnabled) {
+      startVoiceRecognition();
+    } else {
+      stopVoiceRecognition();
+    }
+  }
+
+  function handleFirstUserGesture() {
+    if (state.stream && video.paused) {
+      video.play().catch(() => {});
+    }
+    if (state.voiceEnabled && !state.voiceRunning) {
+      startVoiceRecognition();
+    }
+    gestureBanner.style.display = 'none';
+  }
+
+  document.addEventListener('pointerdown', handleFirstUserGesture, { passive: true });
+  gestureBanner.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleFirstUserGesture();
+  });
 
   recordBtn.addEventListener('click', () => {
     if (state.isRecording) stopRecording(false);
@@ -1251,8 +1443,7 @@
     });
   });
 
-  // 初始化
-  checkOrientation();
+  updateVoiceUI(state.voiceEnabled);
   detectSupportedMime();
   initCamera();
   requestAnimationFrame(renderLoop);
